@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Exam Timer">
+  <meta name="theme-color" content="#0a0a0f">
+  <link rel="manifest" href="manifest.json">
+  <title>Exam Timer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne+Mono&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --surface2: #1c1c26;
+      --accent: #c8f55a;
+      --accent2: #5af5c8;
+      --danger: #f55a5a;
+      --text: #f0f0f0;
+      --muted: #666680;
+      --border: rgba(255,255,255,0.07);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top, 16px) 20px env(safe-area-inset-bottom, 20px);
+    }
+
+    /* Subtle grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app { position: relative; z-index: 1; width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 0; height: 100%; justify-content: space-between; }
+
+    /* Header */
+    .header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 12px;
+    }
+    .app-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .session-badge {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      background: rgba(200,245,90,0.08);
+      border: 1px solid rgba(200,245,90,0.2);
+      border-radius: 20px;
+      padding: 4px 12px;
+    }
+
+    /* Main clock area */
+    .clock-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .question-label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+      transition: color 0.3s;
+    }
+    .question-label.active { color: var(--accent2); }
+
+    .time-display {
+      font-family: 'Syne Mono', monospace;
+      font-size: clamp(64px, 18vw, 96px);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1;
+      transition: color 0.2s;
+      text-align: center;
+    }
+    .time-display.running { color: var(--accent); }
+    .time-display.stopped { color: var(--text); }
+
+    .ms-display {
+      font-family: 'Syne Mono', monospace;
+      font-size: 22px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      margin-top: -4px;
+    }
+
+    /* Big tap button */
+    .tap-btn {
+      width: min(320px, 85vw);
+      height: min(320px, 85vw);
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--surface);
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.1s;
+      margin: 8px 0;
+    }
+
+    .tap-btn::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .tap-btn::after {
+      content: '';
+      position: absolute;
+      inset: -12px;
+      border-radius: 50%;
+      border: 1px solid transparent;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .tap-btn.idle::before { border-color: rgba(255,255,255,0.1); }
+    .tap-btn.running::before {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(200,245,90,0.15), 0 0 40px rgba(200,245,90,0.1);
+    }
+    .tap-btn.running::after {
+      border-color: rgba(200,245,90,0.08);
+      box-shadow: 0 0 60px rgba(200,245,90,0.05);
+    }
+
+    .tap-btn:active { transform: scale(0.97); }
+
+    .tap-icon {
+      font-size: 48px;
+      line-height: 1;
+      transition: all 0.2s;
+    }
+    .tap-label {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      transition: color 0.2s;
+    }
+    .tap-btn.running .tap-label { color: var(--accent); }
+    .tap-btn.idle .tap-label { color: var(--muted); }
+
+    /* Pulse ring animation */
+    @keyframes pulse-ring {
+      0% { transform: scale(1); opacity: 0.5; }
+      100% { transform: scale(1.08); opacity: 0; }
+    }
+    .pulse-ring {
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      animation: pulse-ring 1.4s ease-out infinite;
+      display: none;
+    }
+    .tap-btn.running .pulse-ring { display: block; }
+
+    /* Bottom controls */
+    .bottom-area {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 8px;
+    }
+
+    /* Question log */
+    .log-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 0;
+      scrollbar-width: none;
+    }
+    .log-strip::-webkit-scrollbar { display: none; }
+
+    .log-chip {
+      flex-shrink: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: 'Syne Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .log-chip span { color: var(--text); font-size: 12px; }
+
+    /* Action buttons row */
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-done {
+      background: var(--accent);
+      color: #0a0a0f;
+      border-color: var(--accent);
+    }
+    .btn-done:disabled {
+      background: var(--surface2);
+      color: var(--muted);
+      border-color: var(--border);
+      cursor: not-allowed;
+    }
+    .btn-done:not(:disabled):active { transform: scale(0.97); filter: brightness(0.9); }
+
+    .btn-reset {
+      background: transparent;
+      color: var(--muted);
+    }
+    .btn-reset:active { background: var(--surface2); color: var(--text); }
+
+    /* Results overlay */
+    .results-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      z-index: 100;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s;
+    }
+    .results-overlay.show {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .result-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .result-header {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .result-avg {
+      text-align: center;
+    }
+    .result-avg-time {
+      font-family: 'Syne Mono', monospace;
+      font-size: 56px;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .result-avg-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-top: 6px;
+    }
+
+    .result-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+      width: 100%;
+    }
+    .stat-box {
+      background: var(--surface2);
+      border-radius: 12px;
+      padding: 14px 10px;
+      text-align: center;
+    }
+    .stat-val {
+      font-family: 'Syne Mono', monospace;
+      font-size: 20px;
+      color: var(--text);
+    }
+    .stat-lbl {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .result-breakdown {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 160px;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .result-breakdown::-webkit-scrollbar { display: none; }
+
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--surface2);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .breakdown-row .q-num { color: var(--muted); font-size: 12px; }
+    .breakdown-row .q-time { font-family: 'Syne Mono', monospace; color: var(--text); }
+    .breakdown-row.fastest .q-time { color: var(--accent); }
+    .breakdown-row.slowest .q-time { color: var(--danger); }
+    .breakdown-tag {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .tag-fast { background: rgba(200,245,90,0.1); color: var(--accent); }
+    .tag-slow { background: rgba(245,90,90,0.1); color: var(--danger); }
+
+    .btn-close-results {
+      width: 100%;
+      padding: 16px;
+      border-radius: 14px;
+      border: none;
+      background: var(--accent);
+      color: #0a0a0f;
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-close-results:active { filter: brightness(0.9); transform: scale(0.98); }
+
+    /* Install banner */
+    .install-banner {
+      position: fixed;
+      bottom: 0;
+      left: 0; right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 200;
+      transform: translateY(100%);
+      transition: transform 0.4s ease;
+    }
+    .install-banner.show { transform: translateY(0); }
+    .install-text { font-size: 13px; color: var(--muted); line-height: 1.4; }
+    .install-text strong { color: var(--text); display: block; font-size: 14px; }
+    .btn-install {
+      flex-shrink: 0;
+      background: var(--accent);
+      color: #0a0a0f;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-dismiss {
+      flex-shrink: 0;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .log-chip { animation: fadeIn 0.25s ease; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <span class="app-title">Exam Timer</span>
+    <span class="session-badge" id="sessionBadge">Ready</span>
+  </div>
+
+  <!-- Clock area -->
+  <div class="clock-area">
+    <div class="question-label" id="questionLabel">Question 1</div>
+    <div class="time-display stopped" id="timeDisplay">00:00</div>
+    <div class="ms-display" id="msDisplay">.000</div>
+
+    <!-- Big tap button -->
+    <button class="tap-btn idle" id="tapBtn" onclick="handleTap()" aria-label="Start or stop timer">
+      <div class="pulse-ring"></div>
+      <div class="tap-icon" id="tapIcon">▶</div>
+      <div class="tap-label" id="tapLabel">Tap to start</div>
+    </button>
+  </div>
+
+  <!-- Bottom area -->
+  <div class="bottom-area">
+    <div class="log-strip" id="logStrip">
+      <div class="log-chip" style="color: var(--muted); border-style: dashed;">No questions yet</div>
+    </div>
+    <div class="action-row">
+      <button class="btn btn-done" id="doneBtn" disabled onclick="showResults()">✓ Done</button>
+      <button class="btn btn-reset" onclick="resetAll()">↺ Reset</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Results overlay -->
+<div class="results-overlay" id="resultsOverlay">
+  <div class="result-card">
+    <div class="result-header">Session complete</div>
+    <div class="result-avg">
+      <div class="result-avg-time" id="avgTime">—</div>
+      <div class="result-avg-label">avg per question</div>
+    </div>
+    <div class="result-stats">
+      <div class="stat-box">
+        <div class="stat-val" id="statTotal">—</div>
+        <div class="stat-lbl">Total</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="statCount">0</div>
+        <div class="stat-lbl">Questions</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="statFastest">—</div>
+        <div class="stat-lbl">Fastest</div>
+      </div>
+    </div>
+    <div class="result-breakdown" id="resultBreakdown"></div>
+    <button class="btn-close-results" onclick="closeResults()">↺ Start new session</button>
+  </div>
+</div>
+
+<!-- Install banner -->
+<div class="install-banner" id="installBanner">
+  <div class="install-text">
+    <strong>Add to Home Screen</strong>
+    Use like a native app, works offline
+  </div>
+  <button class="btn-install" id="installBtn">Install</button>
+  <button class="btn-dismiss" onclick="dismissInstall()" aria-label="Dismiss">×</button>
+</div>
+
+<script>
+  // --- State ---
+  let isRunning = false;
+  let startTime = 0;
+  let questionTimes = []; // ms per question
+  let questionNum = 1;
+  let rafId = null;
+
+  // --- DOM refs ---
+  const timeDisplay = document.getElementById('timeDisplay');
+  const msDisplay = document.getElementById('msDisplay');
+  const tapBtn = document.getElementById('tapBtn');
+  const tapIcon = document.getElementById('tapIcon');
+  const tapLabel = document.getElementById('tapLabel');
+  const questionLabel = document.getElementById('questionLabel');
+  const sessionBadge = document.getElementById('sessionBadge');
+  const doneBtn = document.getElementById('doneBtn');
+  const logStrip = document.getElementById('logStrip');
+
+  // --- Format helpers ---
+  function fmtTime(ms) {
+    const totalSec = Math.floor(ms / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return `${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function fmtMs(ms) {
+    return '.' + String(ms % 1000).padStart(3,'0');
+  }
+
+  function fmtShort(ms) {
+    const s = Math.floor(ms / 1000);
+    const m = Math.floor(s / 60);
+    if (m > 0) return `${m}m ${s % 60}s`;
+    return `${s}s`;
+  }
+
+  // --- Tick loop ---
+  function tick() {
+    if (!isRunning) return;
+    const elapsed = Date.now() - startTime;
+    timeDisplay.textContent = fmtTime(elapsed);
+    msDisplay.textContent = fmtMs(elapsed);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // --- Main tap handler ---
+  function handleTap() {
+    if (!isRunning) {
+      // START
+      isRunning = true;
+      startTime = Date.now();
+      tapBtn.className = 'tap-btn running';
+      tapIcon.textContent = '⏹';
+      tapLabel.textContent = 'Tap to stop';
+      timeDisplay.className = 'time-display running';
+      questionLabel.className = 'question-label active';
+      doneBtn.disabled = true;
+      sessionBadge.textContent = `Q${questionNum} running`;
+      rafId = requestAnimationFrame(tick);
+    } else {
+      // STOP
+      const elapsed = Date.now() - startTime;
+      isRunning = false;
+      cancelAnimationFrame(rafId);
+
+      questionTimes.push(elapsed);
+      addLogChip(questionNum, elapsed);
+
+      timeDisplay.textContent = fmtTime(elapsed);
+      msDisplay.textContent = fmtMs(elapsed);
+      timeDisplay.className = 'time-display stopped';
+      questionLabel.className = 'question-label';
+
+      tapBtn.className = 'tap-btn idle';
+      tapIcon.textContent = '▶';
+      tapLabel.textContent = 'Tap to start';
+
+      questionNum++;
+      questionLabel.textContent = `Question ${questionNum}`;
+      sessionBadge.textContent = `${questionTimes.length} done`;
+      doneBtn.disabled = false;
+
+      // brief flash reset after 0.8s
+      setTimeout(() => {
+        if (!isRunning) {
+          timeDisplay.textContent = '00:00';
+          msDisplay.textContent = '.000';
+        }
+      }, 800);
+    }
+  }
+
+  // --- Log chips ---
+  function addLogChip(num, ms) {
+    if (questionTimes.length === 1) logStrip.innerHTML = '';
+    const chip = document.createElement('div');
+    chip.className = 'log-chip';
+    chip.innerHTML = `Q${num} <span>${fmtShort(ms)}</span>`;
+    logStrip.appendChild(chip);
+    logStrip.scrollLeft = logStrip.scrollWidth;
+  }
+
+  // --- Results ---
+  function showResults() {
+    if (questionTimes.length === 0) return;
+
+    const total = questionTimes.reduce((a, b) => a + b, 0);
+    const avg = total / questionTimes.length;
+    const fastest = Math.min(...questionTimes);
+    const slowest = Math.max(...questionTimes);
+
+    document.getElementById('avgTime').textContent = fmtTime(avg);
+    document.getElementById('statTotal').textContent = fmtShort(total);
+    document.getElementById('statCount').textContent = questionTimes.length;
+    document.getElementById('statFastest').textContent = fmtShort(fastest);
+
+    const breakdown = document.getElementById('resultBreakdown');
+    breakdown.innerHTML = '';
+    questionTimes.forEach((ms, i) => {
+      const row = document.createElement('div');
+      const isFastest = ms === fastest && questionTimes.length > 1;
+      const isSlowest = ms === slowest && questionTimes.length > 1;
+      row.className = 'breakdown-row' + (isFastest ? ' fastest' : isSlowest ? ' slowest' : '');
+      row.innerHTML = `
+        <span class="q-num">Q${i + 1}</span>
+        <span class="q-time">${fmtTime(ms)}${fmtMs(ms)}</span>
+        ${isFastest ? '<span class="breakdown-tag tag-fast">fastest</span>' : ''}
+        ${isSlowest ? '<span class="breakdown-tag tag-slow">slowest</span>' : ''}
+      `;
+      breakdown.appendChild(row);
+    });
+
+    document.getElementById('resultsOverlay').classList.add('show');
+  }
+
+  function closeResults() {
+    document.getElementById('resultsOverlay').classList.remove('show');
+    resetAll();
+  }
+
+  // --- Reset ---
+  function resetAll() {
+    if (isRunning) {
+      isRunning = false;
+      cancelAnimationFrame(rafId);
+    }
+    questionTimes = [];
+    questionNum = 1;
+    timeDisplay.textContent = '00:00';
+    msDisplay.textContent = '.000';
+    timeDisplay.className = 'time-display stopped';
+    tapBtn.className = 'tap-btn idle';
+    tapIcon.textContent = '▶';
+    tapLabel.textContent = 'Tap to start';
+    questionLabel.textContent = 'Question 1';
+    questionLabel.className = 'question-label';
+    sessionBadge.textContent = 'Ready';
+    doneBtn.disabled = true;
+    logStrip.innerHTML = '<div class="log-chip" style="color: var(--muted); border-style: dashed;">No questions yet</div>';
+  }
+
+  // --- Volume key / keyboard support ---
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      handleTap();
+    }
+  });
+
+  // --- PWA Install ---
+  let deferredPrompt = null;
+  const installBanner = document.getElementById('installBanner');
+  const installBtn = document.getElementById('installBtn');
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    setTimeout(() => installBanner.classList.add('show'), 2000);
+  });
+
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBanner.classList.remove('show');
+    }
+  });
+
+  function dismissInstall() {
+    installBanner.classList.remove('show');
+  }
+
+  // --- Service Worker ---
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
